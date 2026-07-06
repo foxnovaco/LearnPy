@@ -619,12 +619,27 @@
 
         function checkAnswer(selectedIdx, correctIdx, explanation, btnElement) {
             const feedbackEl = document.getElementById("quiz-feedback");
+            const allBtns = document.querySelectorAll("#quiz-options button");
+            const defaultBtnClass = "w-full text-right p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-xl text-xs text-slate-300 transition duration-150 flex items-center justify-between";
+            const correctBtnClass = "w-full text-right p-3 bg-emerald-500/10 border border-emerald-500/40 rounded-xl text-xs text-emerald-400 font-bold transition duration-150 flex items-center justify-between";
+            const wrongBtnClass = "w-full text-right p-3 bg-rose-500/10 border border-rose-500/40 rounded-xl text-xs text-rose-400 font-bold transition duration-150 flex items-center justify-between";
+
+            // Reset all options to default styling before re-applying this attempt's result
+            allBtns.forEach(b => { b.className = defaultBtnClass; });
+
             feedbackEl.classList.remove("hidden");
 
             if (selectedIdx === correctIdx) {
                 feedbackEl.className = "mt-4 p-3 rounded-xl text-xs font-bold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400";
                 feedbackEl.innerHTML = `⭐ پاسخ درست است! <br/><span class="font-normal text-slate-300 mt-1 block">${explanation}</span>`;
-                
+
+                // Highlight the correct choice and lock the quiz so it can't be re-clicked
+                btnElement.className = correctBtnClass;
+                allBtns.forEach(b => {
+                    b.disabled = true;
+                    b.classList.add("opacity-70", "cursor-not-allowed");
+                });
+
                 // Track Progress
                 if (!completedTopics.includes(currentTopicId)) {
                     completedTopics.push(currentTopicId);
@@ -646,6 +661,12 @@
             } else {
                 feedbackEl.className = "mt-4 p-3 rounded-xl text-xs font-bold bg-rose-500/10 border border-rose-500/30 text-rose-400 animate-shake";
                 feedbackEl.innerHTML = `❌ پاسخ شما صحیح نبود. دوباره تلاش کنید! <br/><span class="font-normal text-slate-300 mt-1 block">راهنمایی: مجدداً متن درس و نحوه پردازش کدهای نمونه را تحلیل کنید.</span>`;
+
+                // Mark the wrong pick in red and reveal the correct one in green
+                btnElement.className = wrongBtnClass;
+                if (allBtns[correctIdx]) {
+                    allBtns[correctIdx].className = correctBtnClass;
+                }
             }
         }
 
@@ -726,6 +747,16 @@
             // Reset outputs
             consoleOut.innerHTML = "";
             visualOut.innerHTML = "";
+
+            // Guard: this is a visual simulator, not a real Python interpreter,
+            // so we can't execute arbitrary edited code. But we do check that
+            // something was actually left in the editor before "running" it,
+            // instead of silently ignoring the textarea altogether.
+            if (codeInput.trim() === "") {
+                consoleOut.innerHTML = "⚠️ ویرایشگر کد خالی است. لطفاً کدی بنویسید یا دکمه «شروع مجدد» را نزنید.";
+                visualOut.innerHTML = "<span class='text-rose-400 text-xs'>کدی برای اجرا یافت نشد.</span>";
+                return;
+            }
 
             try {
                 switch(type) {
@@ -814,7 +845,10 @@
                 let pyType = "";
                 let representationVal = val;
 
-                if (val.toLowerCase() === 'true' || val.toLowerCase() === 'false') {
+                if (val === '') {
+                    pyType = "NoneType";
+                    representationVal = "None";
+                } else if (val.toLowerCase() === 'true' || val.toLowerCase() === 'false') {
                     pyType = "bool";
                 } else if (!isNaN(val) && val.indexOf('.') !== -1) {
                     pyType = "float";
@@ -1043,11 +1077,25 @@
             }
 
             window.startForLoopSim = function() {
+                // Prevent multiple overlapping animations if the button is clicked repeatedly
+                if (window.forLoopTimer) {
+                    clearInterval(window.forLoopTimer);
+                    window.forLoopTimer = null;
+                }
+                // Reset dots from any previous run
+                for (let i = 1; i <= 5; i++) {
+                    const resetDot = document.getElementById(`for-dot-${i}`);
+                    if (resetDot) {
+                        resetDot.className = "w-8 h-8 rounded-full border border-slate-700 flex items-center justify-center text-xs font-mono text-slate-500 transition-all duration-300";
+                    }
+                }
+
                 let current = 1;
                 con.innerHTML = ">>> start loop:\n";
-                const timer = setInterval(() => {
+                window.forLoopTimer = setInterval(() => {
                     if (current > 5) {
-                        clearInterval(timer);
+                        clearInterval(window.forLoopTimer);
+                        window.forLoopTimer = null;
                         con.innerHTML += ">>> loop finished.";
                         return;
                     }
@@ -1341,9 +1389,6 @@
                 </div>
             `;
             con.innerHTML = ">>> x = np.linspace(0, 10, 100)\n>>> y = np.sin(x)\n>>> plt.plot(x, y)\n>>> plt.show()";
-            
-            // Draw Canvas Line
-            setTimeout(plotSineWave, 100);
 
             window.plotSineWave = function() {
                 const cvs = document.getElementById("matplotlib-canvas");
@@ -1391,8 +1436,9 @@
                     } else if (funcType === "cos") {
                         normY = Math.cos(normX);
                     } else {
-                        // x² scaled to fit center
-                        normY = ((normX - 5) ** 2) / 8 - 1; 
+                        // x² scaled to the same -1..1 range as sin/cos so it fits the canvas.
+                        // (x-5)^2 ranges from 0 (at x=5) to 25 (at x=0 or x=10) over our 0-10 domain.
+                        normY = ((normX - 5) ** 2) / 12.5 - 1;
                     }
 
                     // Map normalized Y (-1 to 1) back to Canvas heights
@@ -1414,6 +1460,9 @@
                     con.innerHTML = ">>> x = np.linspace(0, 10, 100)\n>>> y = (x - 5)**2\n>>> plt.plot(x, y)\n>>> plt.show()";
                 }
             }
+
+            // Draw the initial curve now that plotSineWave actually exists
+            window.plotSineWave();
         }
 
         // 16. Pandas Interactive Table View
